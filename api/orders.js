@@ -45,12 +45,8 @@ module.exports = async (req, res) => {
       })
     });
 
-    if (!response.ok) {
-      return res.status(500).json({ error: 'تعذر حفظ الطلب' });
-    }
-
-    return res.status(201).json({ success: true });
-  } catch (error) {
-    return res.status(500).json({ error: 'حدث خطأ أثناء حفظ الطلب' });
-  }
-};
+   if (!response.ok) {
+  const errorDetails = await response.text();
+  console.error('Supabase Error:', response.status, errorDetails);
+  return res.status(500).json({ error: 'تعذر حفظ الطلب' });
+   } 
