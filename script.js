@@ -73,7 +73,69 @@ function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('show'
 function closeMobile(){$('#mobileMenu').classList.remove('open');$('#hamb').classList.remove('active')}
 $('#openCart').onclick=showCart;$('#mobileCart').onclick=showCart;$('#overlay').onclick=closeCart;$$('[data-close]').forEach(b=>b.onclick=()=>{closeCart();hideModal('#productModal');hideModal('#checkoutModal')});$('#miniCheckout').onclick=()=>cart.length?startCheckout():toast('اختار مشروب الأول ☕');$('#checkoutBtn').onclick=()=>cart.length?startCheckout():toast('السلة فاضية');
 function startCheckout(){closeCart();$('#checkoutTotal').textContent=money(total());showModal('#checkoutModal')}
-$('#checkoutForm').onsubmit=async e=>{e.preventDefault();if(!cart.length){toast('السلة فاضية');return}let f=new FormData(e.target);let lines=cart.map(x=>`- ${x.name} (${x.size}، ${x.sugar}) × ${x.qty}: ${money(x.price*x.qty)}`).join('\n');let summary=`طلب جديد من حياة\nالاسم: ${f.get('customer')}\nالموبايل: ${f.get('phone')}\nالعنوان: ${f.get('address')}\n${f.get('notes')?'ملاحظات: '+f.get('notes')+'\n':''}\n${lines}\nالإجمالي: ${money(total())}`;const whatsappUrl='https://wa.me/201040978644?text='+encodeURIComponent(summary);window.open(whatsappUrl,'_blank','noopener,noreferrer');toast('تم فتح واتساب برسالة الطلب؛ راجعها واضغط إرسال');$('#checkoutForm').reset();cart=[];renderCart();hideModal('#checkoutModal')};
+    $('#checkoutForm').onsubmit=async e=>{
+  e.preventDefault();
+  if(!cart.length){toast('السلة فاضية');return}
+
+  const submitButton=e.submitter || e.target.querySelector('[type="submit"]');
+  const waWindow=window.open('about:blank','_blank');
+
+  if(submitButton) submitButton.disabled=true;
+
+  try {
+    const f=new FormData(e.target);
+    const orderItems=cart.map(x=>({
+      product_id:x.id,
+      name:x.name,
+      size:x.size,
+      sugar:x.sugar,
+      extras:x.extras,
+      unit_price:x.price,
+      quantity:x.qty,
+      line_total:x.price*x.qty
+    }));
+
+    const orderTotal=total();
+
+    const response=await fetch('/api/orders',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        customer_name:String(f.get('customer')||'').trim(),
+        phone:String(f.get('phone')||'').trim(),
+        address:String(f.get('address')||'').trim(),
+        notes:String(f.get('notes')||'').trim(),
+        items:orderItems,
+        total:orderTotal
+      })
+    });
+
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(result.error||'تعذر حفظ الطلب');
+
+    const lines=cart.map(x=>`- ${x.name} (${x.size}، ${x.sugar}) × ${x.qty}: ${money(x.price*x.qty)}`).join('\n');
+    const summary=`طلب جديد من حياة\nالاسم: ${f.get('customer')}\nالموبايل: ${f.get('phone')}\nالعنوان: ${f.get('address')}\n${f.get('notes')?'ملاحظات: '+f.get('notes')+'\n':''}\n${lines}\nالإجمالي: ${money(orderTotal)}`;
+
+    const whatsappUrl='https://wa.me/201040978644?text='+encodeURIComponent(summary);
+
+    if(waWindow) waWindow.location=whatsappUrl;
+    else toast('تم حفظ الطلب. افتح واتساب لإرسال تفاصيله.');
+
+    toast('تم حفظ الطلب بنجاح');
+
+    e.target.reset();
+    cart=[];
+    renderCart();
+    hideModal('#checkoutModal');
+
+  } catch(error) {
+    if(waWindow) waWindow.close();
+    console.error(error);
+    toast(error.message||'حصل خطأ أثناء حفظ الطلب');
+  } finally {
+    if(submitButton) submitButton.disabled=false;
+  }
+};                                 
 $('#searchInput').addEventListener('input',renderProducts);
 $('#hamb').onclick=()=>{$('#mobileMenu').classList.toggle('open');$('#hamb').classList.toggle('active')};$$('#mobileMenu a').forEach(a=>a.onclick=closeMobile);
 function closeMobile(){$('#mobileMenu').classList.remove('open');$('#hamb').classList.remove('active')}
